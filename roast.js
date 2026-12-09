@@ -72,7 +72,7 @@
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
     try {
       const r = await fetch('api/roast', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: clean }), signal: ctl.signal });
-      if (!r.ok) throw new Error('status ' + r.status);
+      if (!r.ok) { let d = ''; try { d = (await r.json()).detail || ''; } catch (e) {} throw new Error(('status ' + r.status + ' ' + d).trim()); }
       const j = await r.json();
       if (!j || !j.verdict) throw new Error('shape');
       return j;
@@ -179,7 +179,7 @@
       const { clean } = redact(text || '');
       onStage && onStage('think');
       try { return await askManager(clean); }
-      catch (e) { await new Promise(r => setTimeout(r, 900)); return rules(clean, text, pages); }
+      catch (e) { await new Promise(r => setTimeout(r, 900)); const out = rules(clean, text, pages); out.why = String(e && e.message || e); return out; }
     },
     _redact: redact, _rules: rules
   };

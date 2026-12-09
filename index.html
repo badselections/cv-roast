@@ -134,7 +134,7 @@ function show(r){
   const st=r.verdict==='stamp';
   $('paper').className='paper '+(st?'v-stamp':'v-trash');
   $('vtag').textContent=st?'STAMPED':'TRASHED';
-  $('src').textContent=r.source==='ai'?'':(r.source==='rules'?'حكم احتياطي (بدون ذكاء اصطناعي)':'');
+  $('src').textContent=r.source==='ai'?'':(r.source==='rules'?'حكم احتياطي (بدون ذكاء اصطناعي)'+(r.why?' — '+r.why:''):'');
   $('headline').textContent=r.headline||'';
   const box=$('roasts');box.textContent='';
   (r.roasts||[]).forEach(x=>{

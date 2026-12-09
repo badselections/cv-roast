@@ -1,7 +1,8 @@
 // Vercel serverless function: POST /api/roast  { text }  ->  { verdict, headline, roasts[], praise, tip }
 // Needs the environment variable GEMINI_API_KEY (Google AI Studio). GEMINI_MODEL is optional.
 
-const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+// Tried in order; a model that is missing or not on this key's plan is skipped.
+const MODELS = [process.env.GEMINI_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'].filter(Boolean);
 
 const PERSONA = `
 أنت "المدير"، مدير توظيف سعودي طقطوق في موقع ترفيهي اسمه CV Roast.
@@ -50,31 +51,42 @@ const SCHEMA = {
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   const key = process.env.GEMINI_API_KEY;
-  if (!key) return res.status(503).json({ error: 'no key' });
+  if (!key) return res.status(503).json({ error: 'no key', detail: 'GEMINI_API_KEY is not set on Vercel' });
 
   let text = (req.body && req.body.text) || '';
   if (typeof text !== 'string') return res.status(400).json({ error: 'bad text' });
   text = text.slice(0, 12000);
 
-  try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: PERSONA }] },
-        contents: [{ role: 'user', parts: [{ text: 'هذي السيرة الذاتية:\n\n' + (text.trim() || '(فاضية)') }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 1 }
-      })
-    });
-    if (!r.ok) return res.status(r.status === 429 ? 429 : 502).json({ error: 'gemini ' + r.status });
-    const data = await r.json();
-    const raw = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-    const out = JSON.parse(raw);
-    if (!['stamp', 'trash'].includes(out.verdict) || !Array.isArray(out.roasts)) throw new Error('shape');
-    out.roasts = out.roasts.slice(0, 5);
-    out.source = 'ai';
-    return res.status(200).json(out);
-  } catch (e) {
-    return res.status(502).json({ error: 'failed' });
+  let detail = '';
+  for (const model of MODELS) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: PERSONA }] },
+          contents: [{ role: 'user', parts: [{ text: 'هذي السيرة الذاتية:\n\n' + (text.trim() || '(فاضية)') }] }],
+          generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 1 }
+        })
+      });
+      if (!r.ok) {
+        let msg = '';
+        try { msg = (await r.json())?.error?.message || ''; } catch (e) {}
+        detail = `${model}: ${r.status} ${msg}`.slice(0, 300);
+        if (r.status === 404 || r.status === 400 || r.status === 403 || r.status === 429) continue;
+        break;
+      }
+      const data = await r.json();
+      const raw = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+      const out = JSON.parse(raw);
+      if (!['stamp', 'trash'].includes(out.verdict) || !Array.isArray(out.roasts)) throw new Error('bad shape');
+      out.roasts = out.roasts.slice(0, 5);
+      out.source = 'ai';
+      out.model = model;
+      return res.status(200).json(out);
+    } catch (e) {
+      detail = `${model}: ${e.message}`.slice(0, 300);
+    }
   }
+  return res.status(502).json({ error: 'failed', detail });
 }
