@@ -73,8 +73,7 @@ export default async function handler(req, res) {
         let msg = '';
         try { msg = (await r.json())?.error?.message || ''; } catch (e) {}
         detail = `${model}: ${r.status} ${msg}`.slice(0, 300);
-        if (r.status === 404 || r.status === 400 || r.status === 403 || r.status === 429) continue;
-        break;
+        continue; // busy (503), missing (404), not allowed (403), over quota (429): try the next model
       }
       const data = await r.json();
       const raw = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
