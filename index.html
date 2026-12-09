@@ -102,7 +102,7 @@ h1{margin:0;font-family:'Lalezar','IBM Plex Sans Arabic',sans-serif;font-weight:
 </div>
 <section class="res" id="res" hidden aria-live="polite">
   <div class="paper" id="paper">
-    <div class="verdict"><span class="vtag" id="vtag" lang="en" dir="ltr"></span><span class="src" id="src"></span></div>
+    <div class="verdict"><span class="vtag" id="vtag" lang="en" dir="ltr"></span></div>
     <div class="headline" id="headline"></div>
     <div id="roasts"></div>
     <div class="box praise"><b>شي حلو</b><span id="praise"></span></div>
@@ -127,14 +127,13 @@ $('go').addEventListener('click',async()=>{
     });
     show(r);
   }catch(e){
-    show({verdict:'trash',headline:'المدير ما قدر يفتح الملف، جرّب PDF ثاني أو صورة أوضح',roasts:[],praise:'—',tip:'تأكد إن الملف PDF أو صورة واضحة',source:'error'});
+    show({verdict:'trash',headline:'المدير ما قدر يفتح الملف، جرّب PDF ثاني أو صورة أوضح',roasts:[],praise:'—',tip:'تأكد إن الملف PDF أو صورة واضحة'});
   }finally{busy=false;$('go').disabled=false;$('busy').hidden=true;}
 });
 function show(r){
   const st=r.verdict==='stamp';
   $('paper').className='paper '+(st?'v-stamp':'v-trash');
   $('vtag').textContent=st?'STAMPED':'TRASHED';
-  $('src').textContent=r.source==='ai'?'':(r.source==='rules'?'حكم احتياطي (بدون ذكاء اصطناعي)'+(r.why?' — '+r.why:''):'');
   $('headline').textContent=r.headline||'';
   const box=$('roasts');box.textContent='';
   (r.roasts||[]).forEach(x=>{

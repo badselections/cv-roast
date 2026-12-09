@@ -1,4 +1,4 @@
-/* CV Roast — read the CV, hide personal info, ask the manager (AI), fall back to rules. */
+/* CV Roast — read the CV, hide personal info, and let the manager judge it with rules + a library of lines. Nothing leaves the browser. */
 (function () {
   'use strict';
 
@@ -67,40 +67,114 @@
     return { clean: out.join('\n').replace(/\n{3,}/g, '\n\n').trim(), had };
   }
 
-  /* ---------- 3. the manager (server) ---------- */
-  async function askManager(clean) {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
-    try {
-      const r = await fetch('api/roast', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: clean }), signal: ctl.signal });
-      if (!r.ok) { let d = ''; try { d = (await r.json()).detail || ''; } catch (e) {} throw new Error(('status ' + r.status + ' ' + d).trim()); }
-      const j = await r.json();
-      if (!j || !j.verdict) throw new Error('shape');
-      return j;
-    } finally { clearTimeout(t); }
-  }
-
-  /* ---------- 4. fallback rules (same shape) ---------- */
+  /* ---------- 3. the manager: rules + a library of lines ---------- */
   const pick = a => a[Math.floor(Math.random() * a.length)];
-  const BUZZ = ['team player', 'hard working', 'hardworking', 'hard-working', 'fast learner', 'quick learner', 'detail oriented', 'detail-oriented', 'self motivated', 'self-motivated', 'work under pressure', 'working under pressure', 'excellent communication', 'communication skills', 'problem solving', 'problem-solving', 'time management', 'leadership skills', 'العمل تحت الضغط', 'العمل ضمن فريق', 'العمل الجماعي', 'سريع التعلم', 'مهارات التواصل', 'إدارة الوقت', 'ادارة الوقت', 'مجتهد', 'طموح', 'شغوف'];
-  const OFFICE = ['microsoft office', 'ms office', 'ms word', 'microsoft word', 'word', 'excel', 'powerpoint', 'power point', 'internet', 'email', 'اكسل', 'إكسل', 'وورد', 'بوربوينت', 'الإنترنت', 'الانترنت', 'الحاسب الآلي', 'الحاسب الالي'];
-  const SKILLS = ['python', 'java', 'javascript', 'typescript', 'sql', 'react', 'node', 'html', 'css', 'figma', 'photoshop', 'illustrator', 'autocad', 'revit', 'sap', 'oracle', 'power bi', 'tableau', 'matlab', 'c++', 'c#', 'aws', 'azure', 'docker', 'git', 'swift', 'kotlin', 'flutter', 'ifrs', 'cpa', 'pmp', 'cma', 'ccna', 'seo', 'google ads', 'premiere', 'after effects', 'فوتوشوب', 'اوتوكاد', 'أوتوكاد'];
-  const EDU = /\b(bachelor|master|phd|diploma|university|college|b\.?sc|m\.?sc|mba)\b|بكالوريوس|ماجستير|دكتوراه|دبلوم|جامعة|كلية/i;
-  const ACH = /\d+\s?%|\b(increased|reduced|improved|led|managed|launched|achieved|delivered|saved|grew|built)\b|حققت|رفعت|خفضت|قدت|أدرت|اطلقت|أطلقت|طورت/i;
+  const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+  // first match of any word/phrase in the list, returned as written in the CV
   function findAll(text, list) {
-    const low = text.toLowerCase(), hits = [];
+    const hits = [];
     for (const w of list) {
-      const re = new RegExp('(^|[^\\p{L}])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^\\p{L}])', 'iu');
-      const m = low.match(re);
-      if (m) { const i = m.index + m[1].length; hits.push(text.substr(i, w.length)); }
+      const re = new RegExp('(^|[^\\p{L}])(' + esc(w) + ')(?=$|[^\\p{L}])', 'iu');
+      const m = text.match(re);
+      if (m && !hits.some(h => h.toLowerCase() === m[2].toLowerCase())) hits.push(m[2]);
     }
     return hits;
   }
-
+  // a short piece of the CV around a match (max n words)
+  function around(text, re, n) {
+    const m = text.match(re);
+    if (!m) return '';
+    const lineStart = text.lastIndexOf('\n', m.index) + 1;
+    const end = text.indexOf('\n', m.index);
+    const before = text.slice(lineStart, m.index).split(/\s+/).filter(Boolean).slice(-1);
+    const after = text.slice(m.index, end === -1 ? undefined : end).split(/\s+/).filter(Boolean);
+    return before.concat(after).slice(0, n).join(' ').replace(/\s+([,،])/g, '$1').replace(/^[\s(),.;:/|\-–]+|[\s(),.;:/|\-–]+$/g, '');
+  }
   function firstWords(text, n) {
     const line = text.split('\n').map(l => l.trim()).find(l => l && !/\[(email|number|link)\]/.test(l)) || '';
     return line.split(/\s+/).slice(0, n).join(' ') || '(ولا شي)';
   }
+
+  /* what we look for */
+  const L = {
+    pressure: ['work under pressure', 'working under pressure', 'able to work under pressure', 'العمل تحت الضغط', 'تحت الضغط'],
+    team: ['team player', 'العمل ضمن فريق', 'العمل الجماعي', 'روح الفريق'],
+    learner: ['fast learner', 'quick learner', 'سريع التعلم'],
+    hard: ['hard working', 'hardworking', 'hard-working', 'مجتهد', 'جاد في العمل'],
+    passion: ['passionate', 'passion', 'شغوف', 'شغف'],
+    selfm: ['self motivated', 'self-motivated', 'motivated', 'طموح'],
+    softs: ['excellent communication', 'communication skills', 'problem solving', 'problem-solving', 'time management', 'leadership skills', 'detail oriented', 'detail-oriented', 'critical thinking', 'مهارات التواصل', 'إدارة الوقت', 'ادارة الوقت', 'حل المشكلات', 'مهارات القيادة'],
+    motiv: ['never give up', 'believe in success', 'positive attitude', 'sky is the limit', 'dream big', 'لا أستسلم', 'لا استسلم', 'أؤمن بالنجاح', 'طموحي عنان السماء'],
+    excel: ['excel', 'اكسل', 'إكسل'],
+    office: ['microsoft office', 'ms office', 'microsoft word', 'ms word', 'word', 'powerpoint', 'power point', 'وورد', 'بوربوينت', 'الأوفيس', 'الاوفيس'],
+    internet: ['internet', 'windows', 'typing', 'الإنترنت', 'الانترنت', 'الحاسب الآلي', 'الحاسب الالي', 'الطباعة'],
+    email: ['email', 'e-mail', 'البريد الإلكتروني'],
+    social: ['snapchat', 'tiktok', 'tik tok', 'instagram', 'whatsapp', 'twitter', 'youtube', 'سناب', 'سناب شات', 'تيك توك', 'انستقرام', 'انستغرام', 'واتساب', 'تويتر', 'يوتيوب'],
+    title: ['ceo', 'founder', 'co-founder', 'entrepreneur', 'visionary', 'serial entrepreneur', 'رائد أعمال', 'رائد اعمال', 'مؤسس', 'الرئيس التنفيذي'],
+    sleep: ['sleeping', 'sleep', 'النوم', 'نوم'],
+    games: ['playstation', 'ps5', 'ps4', 'gaming', 'video games', 'fifa', 'call of duty', 'fortnite', 'بلايستيشن', 'سوني', 'الألعاب الإلكترونية', 'قيمز'],
+    football: ['watching football', 'football', 'كرة القدم', 'مشاهدة المباريات'],
+    friends: ['going out with friends', 'hanging out', 'friends', 'الطلعات', 'الخروج مع الأصدقاء', 'الاستراحة'],
+    shopping: ['shopping', 'التسوق'],
+    travel: ['traveling', 'travelling', 'travel', 'السفر'],
+    reading: ['reading', 'القراءة'],
+    fluent: ['fluent', 'excellent english', 'native-like', 'بطلاقة', 'ممتاز في الإنجليزي', 'إنجليزي ممتاز'],
+    refs: ['references available upon request', 'references upon request', 'available upon request', 'المراجع عند الطلب'],
+    objective: ['seeking a challenging position', 'challenging position', 'reputable company', 'career objective', 'to grow my skills', 'opportunity to grow', 'الهدف الوظيفي', 'بيئة عمل محفزة', 'شركة مرموقة'],
+    courses: ['course', 'courses', 'certificate of attendance', 'workshop', 'دورة', 'دورات', 'ورشة عمل', 'شهادة حضور']
+  };
+  const SKILLS = ['python', 'java', 'javascript', 'typescript', 'sql', 'react', 'node', 'html', 'css', 'figma', 'photoshop', 'illustrator', 'autocad', 'revit', 'sap', 'oracle', 'power bi', 'tableau', 'matlab', 'c++', 'c#', 'aws', 'azure', 'docker', 'git', 'swift', 'kotlin', 'flutter', 'ifrs', 'cpa', 'pmp', 'cma', 'socpa', 'ccna', 'seo', 'google ads', 'premiere', 'after effects', 'fusion 360', 'solidworks', 'فوتوشوب', 'اوتوكاد', 'أوتوكاد'];
+  const EDU = /\b(bachelor|master|phd|diploma|university|college|b\.?sc|m\.?sc|mba)\b|بكالوريوس|ماجستير|دكتوراه|دبلوم|جامعة|كلية/i;
+  const ACH = /\d+\s?%|\b(increased|reduced|improved|led|managed|launched|achieved|delivered|saved|grew|built|won)\b|حققت|رفعت|خفضت|قدت|أدرت|اطلقت|أطلقت|طورت|فزت/i;
+  const LEFT = /\b(left because|quit because|resigned because|did not appreciate|didn'?t appreciate|toxic manager|bad manager)\b|تركت(ها)? بسبب|ما قدّر|ما قدر|المدير ما|مديري ما/i;
+
+  /* the lines (each pool is picked at random) */
+  const LINES = {
+    pressure: ['إذا كلنا نشتغل تحت الضغط، مين اللي مرتاح بالشركة؟', 'تحت الضغط؟ أول إيميل متأخر وبتقدّم استقالتك', 'الضغط الوحيد اللي جربته ضغط زر السناب', 'كل سيرة بالمملكة تشتغل تحت الضغط، والشركات للحين تشتكي'],
+    team: ['Team player؟ يعني إذا غلطت نلوم الفريق؟', 'كلنا team player لين يجي توزيع المهام', 'الفريق نفسه ما يدري إنك فيه', 'لو كل من كتبها صادق كان ما فيه مشاكل بأي شركة'],
+    learner: ['سريع التعلم؟ تعلّم تكتب شي ثاني بالسيرة طيب', 'Fast learner وهالسيرة لها خمس سنين ما تغيرت', 'سريع التعلم بس بطيء التطبيق، نعرف النوع'],
+    hard: ['Hard working؟ أثبتها، الكلام ببلاش', 'كل سيرة مكتوب فيها مجتهد، والدوام يبدأ الساعة 10', 'جملة محفوظة من قوقل، المدير قراها ألف مرة اليوم'],
+    passion: ['شغوف بإيش بالضبط؟ الراتب؟', 'الشغف حلو، بس المدير يبي شي يقدر يقيسه', 'Passionate عن كل شي، يعني ولا شي'],
+    selfm: ['Self-motivated بس تبي أحد يذكرك بالاجتماعات', 'طموح لين وين؟ عطنا رقم'],
+    softs: ['مهارات تكتبها كل السير، وش يميزك أنت؟', 'المدير قرا هالكلمة 400 مرة اليوم', 'حلوة، بس وين الدليل عليها؟', 'كلمات كبيرة ولا مثال واحد يثبتها'],
+    motiv: ['هذي سيرة ذاتية ولا بوست تحفيزي في لينكدإن؟', 'حكمة اليوم: احذفها', 'ما نبي حكم، نبي إنجازات', 'المدير ما جاب السيرة عشان يتحفّز'],
+    excel: ['Excel؟ متأكد ولا بس تعرف تجمع عمودين؟', 'كاتب Excel وأتحداك تسوي VLOOKUP بدون يوتيوب', 'Excel مستوى: أعرف ألوّن الخلايا'],
+    office: ['Microsoft Office في 2026؟ حط معها "أعرف أشغّل الكمبيوتر" بعد', 'يعني تعرف تكتب؟ مبروك، أخيرًا', 'Word؟ والله مهارة نادرة'],
+    internet: ['الإنترنت مهارة؟ ليش ما كتبت "أعرف أفتح الباب" بعد', 'مهارات 2005 رجعت', 'تعرف تشغّل الكمبيوتر؟ الله يبارك'],
+    email: ['Email؟ ما شاء الله، فاتح حساب جيميل', 'تعرف ترسل إيميل؟ المدير بيرسل لك الرفض عليه'],
+    social: ['سناب وتيك توك مو مهارات، هذي هوايات وقت الدوام', 'مكتوبة كمهارة؟ تبي نوظفك تتابع الستوري؟', 'السوشال ميديا مو خبرة إلا إذا عندك أرقام', 'المدير ضحك هنا بصوت عالي'],
+    title: ['CEO لمين بالضبط؟ لنفسك وجوالك؟', 'مؤسس ورئيس تنفيذي وموظف وحيد، ثلاث في واحد', 'رائد أعمال وتقدّم على وظيفة؟ الحساب ما ضبط', 'المسمى أكبر من الشركة نفسها'],
+    sleep: ['النوم هواية؟ أجل نوظفك في قسم الأحلام', 'أصدق شي مكتوب في السيرة', 'هذي أول هواية تُمارس وقت الدوام'],
+    games: ['بلايستيشن؟ نبي ساعات خبرة مو ساعات لعب', 'رانك في اللعبة أعلى من خبرتك العملية', 'المدير لاعب بعد، بس ما كتبها بالسيرة'],
+    football: ['مشاهدة المباريات هواية الشعب كله', 'إذا كان فيه مباراة وقت الدوام، وين بتكون؟', 'الكورة مو هواية تميزك، ثلاثين مليون يشاركونك'],
+    friends: ['الطلعات مع الربع هواية؟ أجل كلنا هواة', 'هذي مو هواية، هذي ويكند', 'حلو تحب الناس، بس المدير ما سأل'],
+    shopping: ['التسوق هواية؟ قسم المشتريات يرحب فيك', 'هواية تصرف الراتب قبل ما ينزل'],
+    travel: ['السفر هواية؟ والإجازة بتطلبها من أول شهر', 'كلنا نحب السفر، بس المدير يبي أحد يداوم'],
+    reading: ['القراءة؟ آخر كتاب قريته وش اسمه؟', 'مكتوبة القراءة وما قريت حتى السيرة قبل ترسلها'],
+    fluent: ['English fluent؟ نشوفك في المقابلة', 'بطلاقة… ولا بطلاقة قوقل ترانسليت؟', 'الطلاقة تبان في المقابلة مو في السيرة'],
+    refs: ['References upon request؟ طيب نطلبها، وبعدين؟', 'كل السير فيها هالجملة وما أحد يطلبها'],
+    objective: ['الهدف الوظيفي نسخ لصق، شركة مرموقة ووظيفة تحدي', 'الهدف: وظيفة. شكرًا على الوضوح', 'هالفقرة تنحذف وما أحد بيلاحظ', 'كل الشركات "مرموقة" لين تشوف الراتب'],
+    courses: ['دورات كثيرة وخبرة قليلة، جامع شهادات حضور؟', 'الدورة ساعتين وحطيتها كأنها ماجستير'],
+    left: ['تكتب سبب تركك للشغل؟ وتبي المدير الجديد يقراها؟', 'المدير القديم ما قدّرك، والجديد بعد بيكون ما يقدّرك', 'هذي معلومة تقولها لربعك، مو للمدير الجاي'],
+    hop: ['تنقلت أكثر من مسافر ترانزيت، كل سنة في شركة؟', 'السيرة كأنها تذاكر طيران، كل محطة كم شهر', 'الوظائف تبدّلها أسرع من الجوال'],
+    noexp: ['دورت على الخبرة وما لقيتها، ناوي تتعلم على حسابنا؟', 'الخبرة: قريبًا', 'كل شي موجود إلا الشغل'],
+    noach: ['ولا رقم ولا إنجاز، كأنك كنت تداوم وتروح بس', 'وش سويت بالضبط؟ السيرة ما قالت', 'مسؤوليات كثيرة وإنجاز ولا واحد'],
+    long: ['هذي سيرة ولا رواية؟ المدير عنده دوام يا شيخ', 'المدير وقف عند الصفحة الثانية ونام', 'لو تختصرها كان قراها كاملة'],
+    short: ['السيرة أقصر من رسالة واتساب، وين باقي حياتك؟', 'خلصت السيرة قبل ما يخلص الشاهي', 'قصيرة لدرجة إن المدير قلبها يدور الباقي']
+  };
+  const HEAD = {
+    stamp: ['السيرة تمشي، المدير بيختمها وهو متضايق', 'مقبولة… بس لا تشوف نفسك علينا', 'أخيرًا سيرة تنقرا، ختمناها', 'المدير دوّر شي يرفضها عليه وما لقى', 'ختم القبول نزل، بس الطقطقة ما راحت', 'مقبول مبدئيًا، والمقابلة بتفضحك'],
+    trash: ['للزبالة مع احترامي، رتبها وتعال', 'المدير قرا أول سطرين وطلب قهوة ثانية', 'هالسيرة تبي سيرة ثانية تشرحها', 'الزبالة أولى فيها من الأرشيف', 'المدير ما كمّلها، وهذا يكفي', 'رُفضت بالإجماع… والإجماع هو المدير'],
+    blank: ['ورقة بيضاء؟ حتى الطابعة استحت تطبعها', 'رفعت ورقة فاضية وتبي وظيفة؟ ما شاء الله على الثقة', 'السيرة هذي أنظف من مستقبلك المهني', 'المدير لبس نظارته وطلع ما فيه شي يقراه']
+  };
+  const PRAISE = {
+    ach: ['فيه أرقام وإنجازات واضحة، هذا اللي يبيه أي مدير', 'الإنجازات بالأرقام رفعتك، لا تشيلها أبد'],
+    skills: ['المهارات التقنية حقتك محترمة، لا تخبيها تحت الكلام العام', 'عندك أدوات حقيقية، قدّمها أول السيرة'],
+    exp: ['عندك خبرة فعلية، بس تحتاج تبيّنها صح', 'سنين الخبرة موجودة، باقي بس الترتيب'],
+    edu: ['الشهادة موجودة، على الأقل درست وتعبت', 'التعليم مكتوب بشكل واضح، هذي نقطة لك'],
+    none: ['شجاع إنك رفعتها، هذا بحد ذاته إنجاز', 'على الأقل الخط واضح', 'رفعتها وأنت عارف، هذي ثقة']
+  };
 
   function years(text) {
     const now = new Date().getFullYear(), spans = [];
@@ -115,61 +189,84 @@
     return { total: Math.max(total, said ? +said[1] : 0), jobs: spans.length };
   }
 
-  function rules(clean, raw, pages) {
+  function judgeText(clean, pages) {
     const words = clean.split(/\s+/).filter(w => /[\p{L}\d]/u.test(w)).length;
+    const used = new Set();
+    const say = key => { const pool = LINES[key].filter(l => !used.has(l)); const l = pick(pool.length ? pool : LINES[key]); used.add(l); return l; };
+
     if (words < 25) {
+      const b = HEAD.blank.slice().sort(() => Math.random() - .5);
       return {
-        verdict: 'trash', source: 'rules',
-        headline: pick(['ورقة بيضاء؟ حتى الطابعة استحت تطبعها', 'رفعت لي ورقة فاضية وتبي وظيفة؟ ما شاء الله على الثقة', 'السيرة هذي أنظف من مستقبلك المهني']),
+        verdict: 'trash', headline: b[0],
         roasts: [
           { quote: firstWords(clean, 6), line: 'هذا كل اللي عندك؟ رسالة "تم" في واتساب أطول منها' },
-          { quote: '(ولا شي)', line: 'دورت على الخبرة، دورت على المهارات، لقيت بس الهواء' },
-          { quote: '(ولا شي)', line: 'المدير لبس نظارته عشان يقرا، وطلع ما فيه شي يقراه' }
+          { quote: '(الخبرة)', line: 'دورت على الخبرة، دورت على المهارات، لقيت بس الهواء' },
+          { quote: '(المهارات)', line: b[1] }
         ],
         praise: 'على الأقل ما فيها أخطاء إملائية… لأنها فاضية',
         tip: 'اكتب خبراتك ومهاراتك وإنجازاتك بالأرقام، وبعدها تعال نتفاهم'
       };
     }
-    const buzz = findAll(clean, BUZZ), office = findAll(clean, OFFICE), skills = findAll(clean, SKILLS);
-    const y = years(clean), edu = EDU.test(clean), ach = ACH.test(clean);
+
+    clean = clean.replace(/\[(email|number|link)\]/g, ' ');
+    const f = {};
+    for (const k in L) f[k] = findAll(clean, L[k]);
+    const skills = findAll(clean, SKILLS);
+    const y = years(clean), edu = EDU.test(clean), ach = ACH.test(clean), left = LEFT.test(clean);
+    const hop = y.jobs >= 3 && y.total / y.jobs < 1.3;
+    const longCV = words > 1100 || pages > 3, shortCV = words < 50;
+    const buzzCount = ['pressure', 'team', 'learner', 'hard', 'passion', 'selfm', 'softs', 'motiv'].reduce((n, k) => n + f[k].length, 0);
+    const hobbies = ['sleep', 'games', 'football', 'friends', 'shopping', 'travel'].filter(k => f[k].length);
+
+    // verdict
     let score = 0;
     if (y.total >= 2) score += 2; else if (y.total >= 1) score += 1;
     if (edu) score += 1;
     if (skills.length >= 3) score += 1;
     if (ach) score += 1;
-    if (buzz.length >= 3) score -= 1;
-    if (words < 50) score -= 2;
-    if (words > 1100 || pages > 3) score -= 1;
+    if (buzzCount >= 3) score -= 1;
+    if (f.social.length) score -= 1;
+    if (f.title.length && !ach) score -= 1;
+    if (left) score -= 1;
+    if (hop) score -= 1;
+    if (shortCV) score -= 2;
+    if (longCV) score -= 1;
     const verdict = score >= 3 ? 'stamp' : 'trash';
 
+    // roasts: the funniest, most specific things first
     const roasts = [];
-    const add = (quote, line) => { if (roasts.length < 5 && !roasts.some(r => r.quote === quote)) roasts.push({ quote, line }); };
-    const buzzLines = ['كل سيرة بالسعودية فيها هالجملة، وش الجديد يعني؟', 'جملة محفوظة من قوقل، المدير قراها ألف مرة اليوم', 'حلو، بس وين الدليل؟ الكلام ببلاش'].sort(() => Math.random() - .5);
-    buzz.slice(0, 2).forEach((b, i) => add(b, /pressure|ضغط/i.test(b) ? 'إذا كلنا نشتغل تحت الضغط، مين اللي مرتاح بالشركة؟' : buzzLines[i]));
-    const ex = office.find(o => /excel|اكسل|إكسل/i.test(o)), wd = office.find(o => /word|وورد|office/i.test(o));
-    if (ex) add(ex, pick(['Excel؟ متأكد ولا بس تعرف تجمع عمودين؟', 'كاتب Excel وأتحداك تسوي VLOOKUP بدون يوتيوب']));
-    if (wd) add(wd, pick(['يعني تعرف تكتب؟ مبروك، أخيرًا', 'Microsoft Office في 2026؟ حط معها "أعرف أشغّل الكمبيوتر" بعد']));
-    if (y.jobs >= 4 && y.total / y.jobs < 1.3) add('(تنقّلك بين الوظائف)', 'تنقلت أكثر من مسافر ترانزيت، كل سنة في شركة؟');
-    if (!y.total) add('(الخبرة)', 'دورت على الخبرة وما لقيتها، ناوي تتعلم على حسابنا؟');
-    if (words > 1100 || pages > 3) add('(طول السيرة)', 'هذي سيرة ولا رواية؟ المدير عنده دوام يا شيخ');
-    if (words < 50) add(firstWords(clean, 5), 'السيرة أقصر من رسالة واتساب، وين باقي حياتك؟');
-    if (!ach) add('(الإنجازات)', 'ولا رقم ولا إنجاز، كأنك كنت تداوم وتروح بس');
-    if (roasts.length < 3) add(skills[0] || firstWords(clean, 4), pick(['حلوة، بس كلنا عندنا قوقل', 'تمام، والمدير وش يستفيد من هالمعلومة؟']));
-    for (const [q, l] of [['(الترتيب)', 'الترتيب يبي له ترتيب'], ['(التنسيق)', 'الخط والتنسيق يحتاجون مقابلة لحالهم'], ['(أهم شي)', 'المدير ضيّع نفسه وهو يدور على أهم شي']]) { if (roasts.length >= 3) break; add(q, l); }
+    const add = (quote, key) => { if (roasts.length < 5 && quote && !roasts.some(r => r.quote.toLowerCase() === quote.toLowerCase())) roasts.push({ quote, line: say(key) }); };
+    if (f.title.length) add(around(clean, new RegExp(esc(f.title[0]), 'i'), 6) || f.title[0], 'title');
+    if (f.social.length) add(f.social[0], 'social');
+    if (left) add(around(clean, LEFT, 7), 'left');
+    hobbies.slice(0, 2).forEach(k => add(f[k][0], k));
+    if (f.motiv.length) add(f.motiv[0], 'motiv');
+    if (hop) add('(تنقّلك بين الوظائف)', 'hop');
+    ['pressure', 'team', 'learner', 'hard', 'passion', 'selfm'].filter(k => f[k].length).sort(() => Math.random() - .5).slice(0, 2).forEach(k => add(f[k][0], k));
+    if (f.excel.length) add(f.excel[0], 'excel');
+    if (f.office.length) add(f.office[0], 'office');
+    if (f.internet.length) add(f.internet[0], 'internet');
+    else if (f.email.length) add(f.email[0], 'email');
+    if (f.objective.length) add(f.objective[0], 'objective');
+    if (f.fluent.length) add(around(clean, new RegExp(esc(f.fluent[0]), 'i'), 4), 'fluent');
+    if (f.refs.length) add(f.refs[0], 'refs');
+    if (f.softs.length) add(f.softs[0], 'softs');
+    if (f.courses.length >= 3) add(f.courses[0], 'courses');
+    if (!y.total) add('(الخبرة)', 'noexp');
+    if (!ach) add('(الإنجازات)', 'noach');
+    if (longCV) add('(طول السيرة)', 'long');
+    if (shortCV) add(firstWords(clean, 5), 'short');
+    if (f.reading.length) add(f.reading[0], 'reading');
+    if (roasts.length < 3) add('(الإنجازات بالأرقام)', 'noach');
+    if (roasts.length < 3) add('(الترتيب)', 'long');
 
-    const praise = ach ? 'فيه أرقام وإنجازات واضحة، هذا اللي يبيه أي مدير'
-      : skills.length >= 3 ? 'المهارات التقنية حقتك محترمة، لا تخبيها تحت الكلام العام'
-      : edu ? 'الشهادة موجودة، على الأقل درست وتعبت'
-      : y.total >= 1 ? 'عندك خبرة فعلية، بس تحتاج تبيّنها صح'
-      : 'شجاع إنك رفعتها، هذا بحد ذاته إنجاز';
+    const praise = ach ? pick(PRAISE.ach) : skills.length >= 3 ? pick(PRAISE.skills) : y.total >= 1 ? pick(PRAISE.exp) : edu ? pick(PRAISE.edu) : pick(PRAISE.none);
     const tip = !ach ? 'حط إنجاز واحد على الأقل بالأرقام تحت كل وظيفة'
-      : buzz.length >= 2 ? 'شيل الجمل المحفوظة وحط بدالها أمثلة من شغلك الحقيقي'
-      : (words > 1100 || pages > 3) ? 'اختصرها لصفحة أو صفحتين، المدير يقرا بسرعة'
+      : f.social.length || hobbies.length ? 'شيل الهوايات والسوشال ميديا، وحط مكانها مشاريع أو دورات لها علاقة بالوظيفة'
+      : buzzCount >= 2 ? 'شيل الجمل المحفوظة وحط بدالها أمثلة من شغلك الحقيقي'
+      : longCV ? 'اختصرها لصفحة أو صفحتين، المدير يقرا بسرعة'
       : 'رتب الأقسام: الخبرة أول، بعدها المهارات، والتعليم آخر شي';
-    const headline = verdict === 'stamp'
-      ? pick(['السيرة تمشي، المدير بيختمها وهو متضايق', 'مقبولة… بس لا تشوف نفسك علينا', 'أخيرًا سيرة تنقرا، ختمناها'])
-      : pick(['للزبالة مع احترامي، رتبها وتعال', 'المدير قرا أول سطرين وطلب قهوة ثانية', 'هالسيرة تبي سيرة ثانية تشرحها']);
-    return { verdict, headline, roasts, praise, tip, source: 'rules' };
+    return { verdict, headline: pick(HEAD[verdict]), roasts, praise, tip };
   }
 
   window.CVRoast = {
@@ -178,9 +275,9 @@
       const { text, pages } = await readCV(file);
       const { clean } = redact(text || '');
       onStage && onStage('think');
-      try { return await askManager(clean); }
-      catch (e) { await new Promise(r => setTimeout(r, 900)); const out = rules(clean, text, pages); out.why = String(e && e.message || e); return out; }
+      await new Promise(r => setTimeout(r, 1400)); // the manager "reads" it
+      return judgeText(clean, pages);
     },
-    _redact: redact, _rules: rules
+    _redact: redact, _judge: judgeText
   };
 })();
