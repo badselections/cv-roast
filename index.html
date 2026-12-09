@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CV Roast</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Lalezar&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#F4EFE4;color:#1E1B16;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif}
+.wrap{max-width:430px;min-height:100dvh;margin:0 auto;padding:calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 24px);display:flex;flex-direction:column;gap:18px}
+.top{display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
+.free{font-size:12px;font-weight:600;color:#5C554A;border:1.5px solid #CFC6B4;border-radius:999px;padding:4px 10px}
+h1{margin:0;font-family:'Lalezar','IBM Plex Sans Arabic',sans-serif;font-weight:400;font-size:36px;line-height:1.25}
+.lead{margin:8px 0 0;font-size:15.5px;line-height:1.65;color:#5C554A}
+.q{font-size:15px;font-weight:700;margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{height:40px;padding:0 16px;border-radius:999px;font:600 14.5px 'IBM Plex Sans Arabic',sans-serif;cursor:pointer;background:#FBF8F1;color:#1E1B16;border:1.5px solid #CFC6B4;transition:background .15s,color .15s}
+.chip[aria-pressed="true"]{background:#1E1B16;color:#F4EFE4;border-color:#1E1B16}
+.drop{position:relative;display:flex;align-items:center;gap:16px;padding:18px;min-height:150px;border:2px dashed #1E1B16;border-radius:22px;background:#FBF8F1;cursor:pointer}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.art{position:relative;flex:none;width:92px;height:116px}
+.sheet{position:absolute;inset:0;transform:rotate(-6deg);background:#fff;border:1.5px solid #CFC6B4;border-radius:6px;box-shadow:0 6px 14px rgba(30,27,22,.12);padding:12px 10px;display:flex;flex-direction:column;gap:7px}
+.sheet i{display:block;height:4px;border-radius:3px;background:#DDD4C2}
+.sheet .av{width:26px;height:26px;border-radius:50%;background:#E6DECD}
+.sheet .nm{height:5px;width:80%;background:#1E1B16}
+.stamp{position:absolute;left:-18px;bottom:-10px;transform:rotate(-14deg);opacity:.92}
+.dt{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700}
+.ds{font-size:13.5px;color:#5C554A;margin-top:6px}
+.fname{font-size:13px;color:#2E7D4F;font-weight:600;margin-top:6px;word-break:break-all}
+.or{display:flex;align-items:center;justify-content:center;gap:14px;font-size:13px;font-weight:600;color:#5C554A}
+.or span{display:flex;align-items:center;gap:6px}
+.sp{flex:1}
+.logo{margin:8px 0 0;display:flex;align-items:center;justify-content:center;gap:10px;font:400 46px/1 'Lalezar','Arial Black',sans-serif;color:#1E1B16;align-self:center}
+.logo .ic{display:flex}
+/* 2 typewriter */
+.t2{font:400 42px/1 'Special Elite',monospace}
+.t2 .w2::after{content:"";display:inline-block;width:.45em;height:.8em;margin-left:4px;background:#C8372D;vertical-align:-.05em;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.go{height:58px;border:0;border-radius:18px;background:#1E1B16;color:#F4EFE4;font:400 23px/1 'Special Elite',monospace;letter-spacing:1px;cursor:pointer;box-shadow:0 6px 0 #C8372D;transition:transform .1s,box-shadow .1s}
+.go:active{transform:translateY(4px);box-shadow:0 2px 0 #C8372D}
+.chip:focus-visible,.drop:focus-within,.go:focus-visible{outline:3px solid #C8372D;outline-offset:2px}
+
+/* --- working states --- */
+.drop.need{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-6px)}50%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
+.go[disabled]{opacity:.85;cursor:wait}
+.busy{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(244,239,228,.94);font:400 22px/1.4 'Special Elite',monospace;color:#1E1B16;text-align:center;padding:24px}
+.busy[hidden]{display:none}
+.busy .ar{font:600 15px 'IBM Plex Sans Arabic',sans-serif;color:#5C554A}
+.busy .dots::after{content:"";animation:dots 1.2s steps(4) infinite}
+@keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+/* --- result (temporary look until the stamp / trash scenes) --- */
+.res{position:fixed;inset:0;z-index:30;overflow:auto;background:#F4EFE4;padding:calc(env(safe-area-inset-top) + 22px) 20px calc(env(safe-area-inset-bottom) + 24px)}
+.res[hidden]{display:none}
+.paper{max-width:430px;margin:0 auto;background:#fff;border:1.5px solid #CFC6B4;border-radius:10px;box-shadow:0 10px 24px rgba(30,27,22,.12);padding:22px 20px 20px;position:relative}
+.verdict{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.vtag{font:400 26px/1 'Special Elite',monospace;letter-spacing:1px;padding:8px 12px;border:3px solid currentColor;border-radius:8px;transform:rotate(-5deg)}
+.v-stamp .vtag{color:#2E7D4F}.v-trash .vtag{color:#C8372D}
+.src{font-size:11px;color:#8A8276}
+.headline{font:700 20px/1.5 'IBM Plex Sans Arabic',sans-serif;margin:6px 0 14px}
+.roast{border-top:1.5px dashed #DDD4C2;padding:12px 0}
+.q{display:inline-block;font:500 13.5px/1.5 'IBM Plex Sans Arabic',sans-serif;color:#C8372D;text-decoration:line-through;text-decoration-thickness:2px;background:#FBEDEA;padding:2px 8px;border-radius:6px;margin-bottom:6px;unicode-bidi:plaintext}
+.line{font:500 16px/1.6 'IBM Plex Sans Arabic',sans-serif}
+.box{border-radius:10px;padding:10px 12px;margin-top:10px;font:500 14.5px/1.6 'IBM Plex Sans Arabic',sans-serif}
+.box b{display:block;font-size:12.5px;margin-bottom:2px}
+.praise{background:#EAF5EE;color:#1F5C39}.tip{background:#F3EFE6;color:#1E1B16}
+.again{display:block;width:100%;max-width:430px;margin:18px auto 0;height:54px;border:0;border-radius:16px;background:#1E1B16;color:#F4EFE4;font:400 21px/1 'Special Elite',monospace;cursor:pointer;box-shadow:0 5px 0 #C8372D}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1 class="logo t2" id="logo" lang="en" dir="ltr"><span class="ic"><svg width="46" height="46" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M10 5h18l8 8v29a2 2 0 01-2 2H10a2 2 0 01-2-2V7a2 2 0 012-2z" fill="#FFFFFF" stroke="#1E1B16" stroke-width="2.4" stroke-linejoin="round"/><path d="M28 5v8h8" stroke="#1E1B16" stroke-width="2.4" stroke-linejoin="round"/><circle cx="15.5" cy="14" r="3" fill="#1E1B16"/><path d="M13 22h15M13 27h11" stroke="#1E1B16" stroke-width="2.4" stroke-linecap="round"/><g transform="rotate(-16 32 34)"><circle cx="32" cy="34" r="10" fill="#F4EFE4" fill-opacity=".85" stroke="#C8372D" stroke-width="2.6"/><circle cx="32" cy="34" r="6.6" stroke="#C8372D" stroke-width="1.4"/><path d="M28.6 34.2l2.4 2.4 4.6-5" stroke="#C8372D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><span class="w1">CV</span> <span class="w2">Roast</span></h1>
+
+  <div class="sp"></div>
+
+  <label class="drop">
+    <input type="file" accept=".pdf,image/*" id="file">
+    <div class="art" aria-hidden="true">
+      <div class="sheet"><div class="av"></div><i class="nm"></i><i style="width:100%"></i><i style="width:90%"></i><i style="width:70%"></i></div>
+    </div>
+    <div style="min-width:0">
+      <div class="dt" dir="ltr" lang="en">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1B16" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 14v4.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V14"/></svg>
+        Upload your CV
+      </div>
+      <div class="ds">PDF أو صورة</div>
+      <div class="fname" id="fname" hidden></div>
+    </div>
+  </label>
+
+  <div class="sp"></div>
+
+  <button type="button" class="go" id="go" lang="en" dir="ltr">CV Scanner</button>
+</main>
+
+<div class="busy" id="busy" hidden role="status" aria-live="polite">
+  <div lang="en" dir="ltr"><span id="busyEn">Reading your CV</span><span class="dots"></span></div>
+  <div class="ar" id="busyAr">نقرأ سيرتك</div>
+</div>
+<section class="res" id="res" hidden aria-live="polite">
+  <div class="paper" id="paper">
+    <div class="verdict"><span class="vtag" id="vtag" lang="en" dir="ltr"></span><span class="src" id="src"></span></div>
+    <div class="headline" id="headline"></div>
+    <div id="roasts"></div>
+    <div class="box praise"><b>شي حلو</b><span id="praise"></span></div>
+    <div class="box tip"><b>نصيحة المدير</b><span id="tip"></span></div>
+  </div>
+  <button type="button" class="again" id="again" lang="en" dir="ltr">Roast another</button>
+</section>
+<script src="roast.js"></script>
+<script>
+
+const $=id=>document.getElementById(id);
+let busy=false;
+$('go').addEventListener('click',async()=>{
+  if(busy)return;
+  const f=$('file').files[0],drop=document.querySelector('.drop');
+  if(!f){drop.classList.remove('need');void drop.offsetWidth;drop.classList.add('need');return;}
+  busy=true;$('go').disabled=true;$('busy').hidden=false;
+  try{
+    const r=await CVRoast.judge(f,st=>{
+      if(st==='read'){$('busyEn').textContent='Reading your CV';$('busyAr').textContent='نقرأ سيرتك';}
+      else{$('busyEn').textContent='The manager is judging';$('busyAr').textContent='المدير يقرأ ويطقطق';}
+    });
+    show(r);
+  }catch(e){
+    show({verdict:'trash',headline:'المدير ما قدر يفتح الملف، جرّب PDF ثاني أو صورة أوضح',roasts:[],praise:'—',tip:'تأكد إن الملف PDF أو صورة واضحة',source:'error'});
+  }finally{busy=false;$('go').disabled=false;$('busy').hidden=true;}
+});
+function show(r){
+  const st=r.verdict==='stamp';
+  $('paper').className='paper '+(st?'v-stamp':'v-trash');
+  $('vtag').textContent=st?'STAMPED':'TRASHED';
+  $('src').textContent=r.source==='ai'?'':(r.source==='rules'?'حكم احتياطي (بدون ذكاء اصطناعي)':'');
+  $('headline').textContent=r.headline||'';
+  const box=$('roasts');box.textContent='';
+  (r.roasts||[]).forEach(x=>{
+    const d=document.createElement('div');d.className='roast';
+    const q=document.createElement('span');q.className='q';q.textContent=x.quote;
+    const l=document.createElement('div');l.className='line';l.textContent=x.line;
+    d.append(q,l);box.append(d);
+  });
+  $('praise').textContent=r.praise||'';$('tip').textContent=r.tip||'';
+  $('res').hidden=false;$('res').scrollTop=0;
+}
+$('again').addEventListener('click',()=>{$('res').hidden=true;$('file').value='';$('fname').hidden=true;});
+document.getElementById('file').addEventListener('change',e=>{
+  const f=e.target.files[0],n=document.getElementById('fname');
+  if(f){n.textContent='✓ '+f.name;n.hidden=false;}
+});
+</script>
+</body>
+</html>
